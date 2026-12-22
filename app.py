@@ -1,7 +1,7 @@
 import streamlit as st
 import pandas as pd
 import numpy as np
-import joblib
+from sklearn.ensemble import RandomForestClassifier
 import plotly.graph_objects as go
 
 # --- PAGE CONFIG ---
@@ -21,7 +21,6 @@ st.markdown("""
         font-family: 'Plus Jakarta Sans', sans-serif;
     }
 
-    /* Hero Banner */
     .hero-box {
         background: linear-gradient(135deg, #0F172A 0%, #1E293B 55%, #0F766E 100%);
         padding: 2rem 2.2rem;
@@ -58,7 +57,6 @@ st.markdown("""
         line-height: 1.5;
     }
 
-    /* Glassmorphic Section Cards */
     .panel-header {
         font-size: 1.15rem;
         font-weight: 700;
@@ -71,7 +69,6 @@ st.markdown("""
         margin-bottom: 1rem;
     }
 
-    /* Diagnostic Status Cards */
     .diag-detected {
         background: linear-gradient(135deg, #FFF1F2 0%, #FFE4E6 100%);
         border-left: 6px solid #E11D48;
@@ -101,7 +98,6 @@ st.markdown("""
         margin: 0;
     }
 
-    /* Metric Pills */
     .metric-card {
         background: #F8FAFC;
         border: 1px solid #E2E8F0;
@@ -121,7 +117,6 @@ st.markdown("""
         color: #0F172A;
     }
 
-    /* Workflow Step Cards */
     .step-card {
         background: #F8FAFC;
         border: 1px solid #E2E8F0;
@@ -151,11 +146,15 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# --- LOAD DATA & AI MODEL ---
+# --- LOAD DATA & TRAIN AI MODEL LIVE ---
 @st.cache_resource
 def load_assets():
     df = pd.read_csv("liquid_biopsy_data.csv")
-    model = joblib.load("biopsy_ai_model.pkl")
+    gene_cols = ["Brake_Gene_1_Methylation", "Lung_ID_Gene_Methylation", "Colon_ID_Gene_Methylation"]
+    X = df[gene_cols]
+    y = df["True_Status"]
+    model = RandomForestClassifier(n_estimators=100, random_state=42)
+    model.fit(X, y)
     return df, model
 
 df, model = load_assets()
@@ -223,13 +222,11 @@ with tab1:
             step=0.1
         )
 
-        # Mathematical cfDNA + ctDNA mixing
         frac = tumor_fraction_pct / 100.0
         tumor_profile = lung_mean if tumor_type == "Lung Tumor" else colon_mean
         mixed_sample = (1.0 - frac) * healthy_mean + frac * tumor_profile
         input_df = pd.DataFrame([mixed_sample])
 
-        # Visual Plasma Composition Bar (Plotly Horizontal Stacked Bar)
         healthy_pct = 100.0 - tumor_fraction_pct
         fig_plasma = go.Figure()
         fig_plasma.add_trace(go.Bar(
@@ -267,7 +264,6 @@ with tab1:
         colon_prob = prob_dict.get("Colon_Cancer", 0.0) * 100
         cancer_signal_prob = lung_prob + colon_prob
 
-        # Top Predicted Tissue
         top_tissue = "Lung" if lung_prob >= colon_prob else "Colon"
         top_tissue_conf = max(lung_prob, colon_prob)
 
@@ -286,7 +282,6 @@ with tab1:
             </div>
             """, unsafe_allow_html=True)
 
-        # 3 Visual Metric Cards + Radial Gauge
         g_col, m_col = st.columns([1.1, 1])
 
         with g_col:
@@ -339,7 +334,7 @@ with tab1:
 
     st.divider()
 
-    # === PART C (VISUAL): EPIGENETIC BIOMARKER COMPARISON CHART ===
+    # === PART C: EPIGENETIC BIOMARKER COMPARISON CHART ===
     st.markdown('<div class="panel-header">3. Epigenetic Methylation Landscape (Patient vs. Healthy Reference)</div>', unsafe_allow_html=True)
     st.markdown('<div class="panel-sub">Beta-value scale: 0.0 = Unmethylated (Gene Active / ON) → 1.0 = Hypermethylated (Gene Silenced / OFF).</div>', unsafe_allow_html=True)
 
@@ -437,7 +432,7 @@ with tab2:
         st.markdown("""
         * **Needle-in-a-Haystack Sequencing Depth:** Early Stage I tumors often shed **<0.5% ctDNA**. Detecting a handful of mutated or methylated molecules requires sequencing each sample at massive depth (30x–100x+ coverage), multiplying compute and reagent costs.
         * **Targeted Methylation Capture & Error Suppression:** Commercial assays use custom biotinylated hybridization probes and Unique Molecular Identifiers (UMIs) to eliminate PCR errors before sequencing.
-        * **Clinical Trial Amortization:** Multi-year prospective studies across tens of thousands of asymptomatic patients (such as the PATHFINDER and NHS-Galleri trials) represent hundreds of millions of dollars in clinical validation costs.
+        * **Clinical Trial Amortization:** Multi-year prospective studies across tens of thousands of patients (such as the PATHFINDER and NHS-Galleri trials) represent hundreds of millions of dollars in clinical validation costs.
         """)
     with col_econ2:
         fig_cost = go.Figure(go.Pie(
