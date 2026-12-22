@@ -1,7 +1,7 @@
 OncoTrace: Liquid Biopsy Simulator
 
 An interactive web app that simulates how blood-based cancer tests (like Galleri) detect circulating tumor DNA (ctDNA) and trace which organ a tumor started in.
-Live Demo: [Paste your Streamlit app link here]
+Live Demo: https://liquid-biopsy-simulator-oncotrace-liquid-biopsy.streamlit.app/
 
 What you can do in the app
 
