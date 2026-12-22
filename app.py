@@ -146,15 +146,46 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# --- LOAD DATA & TRAIN AI MODEL LIVE ---
+# --- LOAD DATA & TRAIN AI ON REALISTIC PLASMA MIXTURES ---
 @st.cache_resource
 def load_assets():
     df = pd.read_csv("liquid_biopsy_data.csv")
     gene_cols = ["Brake_Gene_1_Methylation", "Lung_ID_Gene_Methylation", "Colon_ID_Gene_Methylation"]
-    X = df[gene_cols]
-    y = df["True_Status"]
-    model = RandomForestClassifier(n_estimators=100, random_state=42)
-    model.fit(X, y)
+    
+    healthy_rows = df[df["True_Status"] == "Healthy"][gene_cols].values
+    lung_rows = df[df["True_Status"] == "Lung_Cancer"][gene_cols].values
+    colon_rows = df[df["True_Status"] == "Colon_Cancer"][gene_cols].values
+
+    rng = np.random.default_rng(42)
+    X_train, y_train = [], []
+
+    # 300 Healthy blood draws (0% ctDNA + sequencing noise)
+    for i in range(300):
+        base = healthy_rows[i % len(healthy_rows)] + rng.normal(0, 0.008, 3)
+        X_train.append(np.clip(base, 0.0, 1.0))
+        y_train.append("Healthy")
+
+    # 300 Lung Cancer blood draws across realistic shedding fractions (0.5% to 20%)
+    for i in range(300):
+        frac = rng.uniform(0.005, 0.20)
+        h_sample = healthy_rows[i % len(healthy_rows)]
+        t_sample = lung_rows[i % len(lung_rows)]
+        mix = (1.0 - frac) * h_sample + frac * t_sample + rng.normal(0, 0.008, 3)
+        X_train.append(np.clip(mix, 0.0, 1.0))
+        y_train.append("Lung_Cancer")
+
+    # 300 Colon Cancer blood draws across realistic shedding fractions (0.5% to 20%)
+    for i in range(300):
+        frac = rng.uniform(0.005, 0.20)
+        h_sample = healthy_rows[i % len(healthy_rows)]
+        t_sample = colon_rows[i % len(colon_rows)]
+        mix = (1.0 - frac) * h_sample + frac * t_sample + rng.normal(0, 0.008, 3)
+        X_train.append(np.clip(mix, 0.0, 1.0))
+        y_train.append("Colon_Cancer")
+
+    X_train_df = pd.DataFrame(X_train, columns=gene_cols)
+    model = RandomForestClassifier(n_estimators=200, max_depth=8, random_state=42)
+    model.fit(X_train_df, y_train)
     return df, model
 
 df, model = load_assets()
@@ -205,7 +236,7 @@ with tab1:
         elif preset == "Stage III Advanced Lung Cancer (12.0% ctDNA)":
             default_tissue, default_frac = "Lung Tumor", 12.0
         else:
-            default_tissue, default_frac = "Lung Tumor", 2.5
+            default_tissue, default_frac = "Lung Tumor", 4.0
 
         tumor_type = st.radio(
             "Primary Tumor Origin in Body",
@@ -325,7 +356,7 @@ with tab1:
             </div>
             """, unsafe_allow_html=True)
 
-        if 0.0 < tumor_fraction_pct <= 1.0 and cancer_signal_prob < 50.0:
+        if 0.0 < tumor_fraction_pct <= 1.2 and cancer_signal_prob < 50.0:
             st.warning(
                 f"**Clinical Limit of Detection ('Aha!' Moment):** At **{tumor_fraction_pct:.1f}% ctDNA**, over "
                 f"**{100-tumor_fraction_pct:.1f}%** of the blood DNA comes from healthy cells, masking the tumor methylation signal. "
